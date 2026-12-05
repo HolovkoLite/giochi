@@ -235,6 +235,11 @@ kbd{font-family:'DM Mono',monospace;font-size:14px;border:2px solid var(--ink);b
 .gsec li .lnk{min-height:0;padding:0;font-size:inherit}
 .side h2{font-size:26px}
 
+/* v1.5 */
+.homegrid.one{grid-template-columns:1fr;max-width:860px;margin:0 auto}
+.homegrid.one .decklist{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
+.wipe{margin-top:18px}
+.chk.inline{margin:0;min-height:44px;font-weight:700}
 /* v1.3 */
 .msg{white-space:pre-line}
 .seg{display:flex;flex-wrap:wrap;align-items:center;row-gap:8px;margin:16px 0 4px}
@@ -261,7 +266,7 @@ kbd{font-family:'DM Mono',monospace;font-size:14px;border:2px solid var(--ink);b
 <div id="app"></div>
 <script type="module">
 /* =====================================================================
-   SOMIGLIANZE · versione 1.4.1
+   SOMIGLIANZE · versione 1.5
    Strumento didattico gratuito e senza scopo di lucro per l'uso in classe.
    Si ispira alle meccaniche dei giochi di deduzione da tavolo, ma non è
    collegato ad alcun editore e non ne usa nomi, illustrazioni o testi.
@@ -281,7 +286,7 @@ kbd{font-family:'DM Mono',monospace;font-size:14px;border:2px solid var(--ink);b
      }
    }
    ===================================================================== */
-const VERSION = '1.4.1';
+const VERSION = '1.5';
 const MULTI_DEVICE = false;
 const FIREBASE_CONFIG = null;
 
@@ -292,7 +297,7 @@ const LS_DECKS = 'somiglianze.mazzi', SS_DECKS = 'somiglianze.mazziLezione', LS_
 const LS_LOCAL = 'somiglianze.partitaLocale', SS_SES = 'somiglianze.sessione';
 const ROOM_DAYS = 30, LOCAL_MAX_HOURS = 12;
 const FILE_ACCEPT = '.csv,.tsv,.txt,.xlsx,.xlsm,.xls,.ods';
-const DISCLAIMER = 'Somiglianze è uno strumento didattico gratuito e senza scopo di lucro, pensato per l’uso in classe. Si ispira alle meccaniche dei giochi di deduzione da tavolo, ma non è collegato ad alcun editore e non ne usa nomi, illustrazioni o testi. Le carte sono create dai docenti che usano lo strumento, che ne sono responsabili: per le immagini scegliete quelle che potete usare liberamente.';
+const DISCLAIMER = 'Somiglianze è uno strumento didattico gratuito e senza scopo di lucro, pensato per l’uso in classe. Si ispira alle meccaniche dei giochi di deduzione da tavolo, ma non è collegato ad alcun editore e non ne usa nomi, illustrazioni o testi. Testi e immagini delle carte sono inseriti dai docenti che usano lo strumento, che ne restano responsabili, anche per quanto riguarda i diritti d’uso delle immagini.';
 const RULES_HTML = `<li>Sul tavolo ci sono 12 carte. Il suggeritore conosce quella segreta: la classe deve scoprirla.</li>
       <li>A ogni turno il suggeritore gioca una carta della sua mano. <b>In piedi</b>: la segreta le somiglia. <b>Sdraiata</b>: la segreta è diversa.</li>
       <li>La classe gira le carte che secondo lei <b>non</b> sono la segreta: 1 al primo turno, poi 2, 3, 4 e infine 1.</li>
@@ -361,7 +366,7 @@ const S = {
 };
 
 /* I mazzi restano nel browser: «salvati su questo dispositivo» in localStorage,
-   «solo per questa lezione» in sessionStorage (spariscono chiudendo la scheda). */
+   «temporanei» in sessionStorage (spariscono chiudendo la scheda). */
 const ssGet = (k, d) => { try { const v = sessionStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } };
 function loadDecks() {
   const ok = d => d && d.id && Array.isArray(d.cards);
@@ -388,7 +393,7 @@ function downloadText(name, txt, type = 'text/csv;charset=utf-8') {
   a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
-const storeLabel = d => d.temp ? 'solo per questa lezione' : 'salvato su questo dispositivo';
+const storeLabel = d => d.temp ? 'temporaneo' : 'salvato';
 function savePref() { try { lsSet(LS_PREF, S.pref); } catch {} }
 const deckById = id => S.decks.find(d => d.id === id);
 function setMsg(t, ok = false) { S.ui.msg = t; S.ui.msgOk = ok; render(); }
@@ -762,7 +767,7 @@ function importBook(sheets, origin, link) {
       if (isShort) res.short.push({ name: d.name, n: cards.length });
       res.updated.push({ name: d.name, diff: [plus ? '+' + plus : '', minus ? '−' + minus : ''].filter(Boolean).join(' ') });
     } else {
-      d = { id: uid(), name, cards, temp: S.pref.keep === 'lesson', srcKey: origin.key, tab };
+      d = { id: uid(), name, cards, temp: false, srcKey: origin.key, tab };
       if (origin.kind === 'sheet' && link) { d.src = origin.url; d.synced = Date.now(); }
       S.decks.push(d); res.added.push(name);
       if (isShort) res.short.push({ name, n: cards.length });
@@ -852,7 +857,7 @@ async function fillQRs() {
 function deckOpt(d, p) {
   const n = d.cards.length, ok = n >= MIN_CARDS;
   const meta = [`${n} carte`, d.src ? 'Foglio Google' : ''].filter(Boolean).join(' · ');
-  return `<button class="opt" data-act="pick" data-k="deck" data-v="${d.id}" aria-pressed="${ok && p.deck === d.id}" ${ok ? '' : 'disabled'}><b>${esc(d.name)}</b><small>${meta}${ok ? '' : ` · <span class="warn">ne servono almeno ${MIN_CARDS}</span>`}</small>${d.temp ? '<span class="badge or">solo per questa lezione</span>' : ''}</button>`;
+  return `<button class="opt" data-act="pick" data-k="deck" data-v="${d.id}" aria-pressed="${ok && p.deck === d.id}" ${ok ? '' : 'disabled'}><b>${esc(d.name)}</b><small>${meta}${ok ? '' : ` · <span class="warn">ne servono almeno ${MIN_CARDS}</span>`}</small>${d.temp ? '<span class="badge or">temporaneo</span>' : ''}</button>`;
 }
 function emptyDecks(fileId) {
   return `<div class="empty">
@@ -887,7 +892,7 @@ function vHome() {
       </section>` : '';
   return `<div class="page">
   <header class="ph">${LOGO(52)}<span class="title">SOMIGLIANZE</span><button class="btn sm ghost back" data-act="guide">Come funziona</button></header>
-  <div class="homegrid">
+  <div class="homegrid ${join ? '' : 'one'}">
     <section class="panel" aria-labelledby="h-new">
       <h2 id="h-new">Nuova partita</h2>
       <div class="step"><span class="stepn mono">1</span>Scegli il mazzo</div>
@@ -907,19 +912,7 @@ function vHome() {
       <div class="row" style="margin-top:24px"><button class="btn or" data-act="start" ${S.ui.busy || !valid.length ? 'disabled' : ''}>Inizia la partita</button></div>
       ${S.ui.msg ? `<div class="msg ${S.ui.msgOk ? 'ok' : ''}" role="status">${esc(S.ui.msg)}</div>` : ''}
     </section>
-    <div class="col side">
-      ${join}
-      <section class="panel" aria-labelledby="h-first">
-        <h2 id="h-first">Prima volta?</h2>
-        <ol class="steps">
-          <li>Prepara un mazzo di almeno ${MIN_CARDS} carte: a mano, da un file o da un Foglio Google.</li>
-          <li>Collega il PC alla LIM come schermo esteso.</li>
-          <li>Avvia la partita e porta la finestra dei giocatori sulla LIM.</li>
-        </ol>
-        <p class="muted" style="font-size:15px">I mazzi restano solo in questo browser: niente viene caricato sul sito.</p>
-        <button class="btn sm ink" data-act="guide">Leggi come funziona</button>
-      </section>
-    </div>
+    ${join ? `<div class="col side">${join}</div>` : ''}
   </div>
   ${siteFoot()}
 </div>`;
@@ -951,13 +944,10 @@ function vGuide() {
 
     <div class="gsec" id="g-dati">
       <h3>2. Dove restano i mazzi</h3>
-      <p>Somiglianze non ha account e non carica niente sul sito: i mazzi restano nel browser che stai usando. Per ogni mazzo puoi scegliere:</p>
-      <ul>
-        <li><b>Salvato su questo dispositivo</b>: lo ritrovi la prossima volta, sullo stesso computer e con lo stesso browser.</li>
-        <li><b>Solo per questa lezione</b>: sparisce quando chiudi la scheda.</li>
-      </ul>
-      <div class="note"><b>Sui PC condivisi</b> (per esempio quelli delle LIM) chi usa lo stesso browser dopo di te vede i mazzi salvati. Scegli «Solo per questa lezione», oppure a fine ora usa «Elimina tutti i miei mazzi da questo PC» in fondo a «Gestisci i mazzi». La soluzione più comoda è tenere il mazzo in un tuo Foglio Google e importarlo dal link quando serve.</div>
-      <p>Per portare un mazzo su un altro computer usa «Esporta CSV» e poi importa il file. La partita in corso resta sul PC finché non la chiudi dal menu, e comunque viene cancellata dopo ${LOCAL_MAX_HOURS} ore.</p>
+      <p>Somiglianze non ha account e non carica niente sul sito: i mazzi restano nel browser che stai usando. Di solito un mazzo resta salvato: lo ritrovi la prossima volta, sullo stesso computer e con lo stesso browser.</p>
+      <p><b>Mazzi temporanei.</b> Se nella pagina del mazzo spunti «Temporaneo», il mazzo resta disponibile solo finché la scheda del browser è aperta: quando la chiudi, sparisce dal computer. Puoi ricaricare la pagina e anche giocare più partite senza perderlo. Togli la spunta per salvarlo di nuovo.</p>
+      <div class="note"><b>Sui PC condivisi</b> (per esempio quelli delle LIM) chi usa lo stesso browser dopo di te vede i mazzi salvati. Spunta «Temporaneo», oppure a fine ora usa «Elimina tutti i miei mazzi da questo PC» in fondo a «Gestisci i mazzi». La soluzione più comoda è tenere i mazzi in un tuo Foglio Google e importarli dal link quando servono.</div>
+      <p>Per portare un mazzo su un altro computer usa «Esporta mazzo» nella pagina del mazzo e poi importa il file. La partita in corso resta sul PC finché non la chiudi dal menu, e comunque viene cancellata dopo ${LOCAL_MAX_HOURS} ore.</p>
     </div>
 
     <div class="gsec" id="g-lim">
@@ -988,25 +978,15 @@ function vGuide() {
   ${siteFoot()}
 </div>`;
 }
-function keepOpts() {
-  const k = S.pref.keep;
-  return `<div class="seg" role="group" aria-label="Dove tengo i nuovi mazzi">
-    <span class="seglbl">Nuovi mazzi:</span>
-    <button class="segb" data-act="pick" data-k="keep" data-v="device" aria-pressed="${k === 'device'}">su questo dispositivo</button>
-    <button class="segb" data-act="pick" data-k="keep" data-v="lesson" aria-pressed="${k === 'lesson'}">solo per questa lezione</button>
-  </div>
-  <p class="muted" style="font-size:15px;margin:4px 0 0">«Solo per questa lezione»: i mazzi spariscono quando chiudi la scheda. Utile sui PC condivisi.</p>`;
-}
 function deckMeta(d) {
   const p = [`${d.cards.length} carte`];
   if (d.cards.length < MIN_CARDS) p.push(`ne servono almeno ${MIN_CARDS}`);
-  if (!d.temp) p.push('su questo dispositivo');
   if (d.src) p.push('Foglio Google');
   return p.join(' · ');
 }
 function vDecks() {
   const list = S.decks.map(d => `<div class="dkrow">
-      <div class="nm2">${esc(d.name)}<small>${deckMeta(d)}</small>${d.temp ? '<span class="badge or">solo per questa lezione</span>' : ''}</div>
+      <div class="nm2">${esc(d.name)}<small>${deckMeta(d)}</small>${d.temp ? '<span class="badge or">temporaneo</span>' : ''}</div>
       <button class="btn sm ink" data-act="edit" data-id="${d.id}">Modifica</button>
       ${S.ui.delAsk === d.id ? `<button class="iconbtn" data-act="delDeck" data-id="${d.id}" style="background:var(--or)">Conferma eliminazione</button>` : `<button class="iconbtn" data-act="delAsk" data-id="${d.id}">Elimina</button>`}
     </div>`).join('');
@@ -1014,9 +994,7 @@ function vDecks() {
   <header class="ph">${LOGO(44)}<span class="title" style="font-size:38px">SOMIGLIANZE</span><button class="btn sm ghost back" data-act="go" data-v="home">Torna all’inizio</button></header>
   <section class="panel">
     <h2>I miei mazzi</h2>
-    <p class="muted">I mazzi restano solo in questo browser: niente viene caricato sul sito.</p>
-    ${keepOpts()}
-    <div class="row" style="margin:20px 0 6px">
+    <div class="row" style="margin:14px 0 6px">
       <button class="btn sm ink" data-act="newDeck">Nuovo mazzo vuoto</button>
       <button class="btn sm ink" data-act="pickFile" data-for="fNew">Importa CSV o Excel</button>
       <input type="file" id="fNew" data-file="newDeck" accept="${FILE_ACCEPT}" hidden>
@@ -1026,12 +1004,8 @@ function vDecks() {
     ${S.ui.gsOpen ? gsBox('newDeck') : ''}
     ${S.ui.msg ? `<div class="msg ${S.ui.msgOk ? 'ok' : ''}" role="status" style="margin-bottom:14px">${esc(S.ui.msg)}</div>` : ''}
     <div class="dk">${list || '<p class="muted">Non hai ancora mazzi.</p>'}</div>
-    <div class="danger">
-      <h3 style="margin-top:0">Hai finito su un PC condiviso?</h3>
-      <p class="muted">Cancella da questo browser tutti i mazzi, le preferenze e l’eventuale partita in corso.</p>
-      ${S.ui.wipeAsk ? `<div class="row"><button class="btn sm or" data-act="wipe">Sì, elimina tutto</button><button class="lnk" data-act="wipeNo">Annulla</button></div>`
-        : `<button class="btn sm ink" data-act="wipeAsk" ${S.decks.length ? '' : 'disabled'}>Elimina tutti i miei mazzi da questo PC</button>`}
-    </div>
+    ${S.decks.length ? `<div class="wipe">${S.ui.wipeAsk ? `<div class="row"><button class="btn sm or" data-act="wipe">Sì, elimina tutti i mazzi e la partita in corso</button><button class="lnk" data-act="wipeNo">Annulla</button></div>`
+        : '<button class="btn sm ink" data-act="wipeAsk">Elimina tutti i miei mazzi da questo PC</button>'}</div>` : ''}
   </section>
   ${siteFoot()}
 </div>`;
@@ -1099,9 +1073,8 @@ function vEdit() {
     <input id="dname" type="text" value="${esc(d.name)}" data-edit="name">
     <p style="margin:12px 0 6px"><b>${n} carte</b> ${n < MIN_CARDS ? `<span class="warn">· ne servono almeno ${MIN_CARDS} (12 sul tavolo e 9 per il suggeritore)</span>` : '<span class="muted">· pronto per giocare</span>'}</p>
     <div class="links" style="margin-bottom:14px">
-      ${d.temp ? '<span class="badge or" style="margin:0">solo per questa lezione</span>' : '<span class="muted" style="font-size:15px">Salvato su questo dispositivo</span>'}
-      <button class="lnk" data-act="toggleTemp" data-id="${d.id}">${d.temp ? 'Salva su questo dispositivo' : 'Tieni solo per questa lezione'}</button>
-      <button class="lnk" data-act="export" data-id="${d.id}">Esporta CSV</button>
+      <label class="chk inline"><input type="checkbox" id="tempChk" ${d.temp ? 'checked' : ''}> Temporaneo</label>
+      <button class="lnk" data-act="export" data-id="${d.id}">Esporta mazzo</button>
     </div>
     ${body}
   </section>
@@ -1298,13 +1271,12 @@ const ACT = {
   joinCancel: () => { S.ui.joinAsk = null; render(); },
   template: () => downloadText('somiglianze-modello.csv', 'nome,immagine\nCristoforo Colombo,\nMarie Curie,\n'),
   pickFile: b => { const el = document.getElementById(b.dataset.for); if (el) el.click(); },
-  newDeck: () => { const d = { id: uid(), name: 'Nuovo mazzo', cards: [], temp: S.pref.keep === 'lesson' }; S.decks.push(d); saveDecks(); S.editId = d.id; S.view = 'edit'; S.ui.msg = ''; S.ui.gsOpen = false; render(); scrollTo(0, 0); },
+  newDeck: () => { const d = { id: uid(), name: 'Nuovo mazzo', cards: [], temp: false }; S.decks.push(d); saveDecks(); S.editId = d.id; S.view = 'edit'; S.ui.msg = ''; S.ui.gsOpen = false; render(); scrollTo(0, 0); },
   goSheet: () => { S.view = 'decks'; S.ui.gsOpen = true; S.ui.msg = ''; render(); const el = document.getElementById('gsUrl'); el && el.focus(); },
   edit: b => { S.editId = b.dataset.id; S.view = 'edit'; S.ui.msg = ''; S.ui.gsOpen = false; S.ui.imgRow = null; S.ui.addImgOpen = false; render(); scrollTo(0, 0); },
   export: b => { const d = deckById(b.dataset.id); if (d) exportCSV(d); },
   delAsk: b => { S.ui.delAsk = b.dataset.id; render(); },
   delDeck: b => { S.decks = S.decks.filter(d => d.id !== b.dataset.id); S.ui.delAsk = null; saveDecks(); render(); },
-  toggleTemp: b => { const d = deckById(b.dataset.id); if (!d) return; d.temp = !d.temp; if (saveDecks()) setMsg(d.temp ? `«${d.name}» resta solo per questa lezione.` : `«${d.name}» è salvato su questo dispositivo.`, true); },
   syncDeck: b => syncDeck(deckById(b.dataset.id)),
   unlink: b => { const d = deckById(b.dataset.id); if (!d) return; delete d.src; if (saveDecks()) setMsg('Mazzo scollegato dal foglio: ora puoi modificarlo qui.', true); },
   wipeAsk: () => { S.ui.wipeAsk = true; render(); },
@@ -1359,6 +1331,7 @@ $app.addEventListener('click', e => {
 $app.addEventListener('change', async e => {
   const t = e.target;
   if (t.id === 'gsLink') { S.ui.gsLink = t.checked; return; }
+  if (t.id === 'tempChk') { const d = deckById(S.editId); if (d) { d.temp = t.checked; saveDecks(); render(); } return; }
   if (t.dataset.edit) {
     const d = deckById(S.editId); if (!d) return;
     if (t.dataset.edit === 'name') { d.name = t.value.trim() || 'Senza nome'; saveDecks(); return; }
