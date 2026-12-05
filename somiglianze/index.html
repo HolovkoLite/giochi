@@ -1376,4 +1376,9 @@ loadDecks();
   if (fbConfig()) {
     if (h.get('stanza') && /^(lim|sugg)$/.test(h.get('ruolo') || '')) return enterGame({ mode: 'fb', code: h.get('stanza'), role: h.get('ruolo') });
     if (h.get('entra')) { setHash(''); render(); return joinGame(h.get('entra')); }
-  } else if (location.hash) se
+  } else if (location.hash) setHash('');
+  render();
+})();
+</script>
+</body>
+</html>
