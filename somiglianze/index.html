@@ -236,6 +236,7 @@ kbd{font-family:'DM Mono',monospace;font-size:14px;border:2px solid var(--ink);b
 .side h2{font-size:26px}
 
 /* v1.3 */
+.msg{white-space:pre-line}
 .seg{display:flex;flex-wrap:wrap;align-items:center;row-gap:8px;margin:16px 0 4px}
 .seglbl{font-weight:800;font-stretch:85%;font-size:18px;margin-right:12px}
 .segb{min-height:44px;padding:0 14px;border:3px solid var(--ink);background:var(--white);color:var(--ink2);font-size:15px}
@@ -260,7 +261,7 @@ kbd{font-family:'DM Mono',monospace;font-size:14px;border:2px solid var(--ink);b
 <div id="app"></div>
 <script type="module">
 /* =====================================================================
-   SOMIGLIANZE · versione 1.3
+   SOMIGLIANZE · versione 1.4.1
    Strumento didattico gratuito e senza scopo di lucro per l'uso in classe.
    Si ispira alle meccaniche dei giochi di deduzione da tavolo, ma non è
    collegato ad alcun editore e non ne usa nomi, illustrazioni o testi.
@@ -280,7 +281,7 @@ kbd{font-family:'DM Mono',monospace;font-size:14px;border:2px solid var(--ink);b
      }
    }
    ===================================================================== */
-const VERSION = '1.3';
+const VERSION = '1.4.1';
 const MULTI_DEVICE = false;
 const FIREBASE_CONFIG = null;
 
@@ -571,7 +572,7 @@ async function startGame() {
   let syncFail = false;
   if (d.src) {
     S.ui.busy = true; setMsg('Aggiorno il mazzo dal Foglio Google…', true);
-    try { const fresh = rowsToCards(await fetchSheet(d.src)); if (fresh.length) { d.cards = fresh; d.synced = Date.now(); saveDecks(); } }
+    try { await refreshDeck(d); }
     catch { syncFail = true; }
     S.ui.busy = false; S.ui.msg = '';
   }
@@ -670,29 +671,48 @@ async function loadXLSX() {
     .catch(() => loadScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'));
   await XLSXP; return window.XLSX;
 }
-async function readTable(file) {
-  const name = file.name.toLowerCase();
+/* Un file o un Foglio Google possono avere più schede: ogni scheda diventa un mazzo.
+   Le schede nascoste o con il nome che inizia con «_» vengono saltate. */
+const DEFAULT_SHEET = /^(foglio|sheet|feuille|hoja|tabelle|blatt|planilha)\s*\d*$/i;
+const skipSheet = sh => !!(sh.name && (sh.name.startsWith('_') || sh.hidden));
+function wbSheets(X, buf) {
+  const wb = X.read(buf, { type: 'array' });
+  const meta = (wb.Workbook && wb.Workbook.Sheets) || [];
+  return wb.SheetNames.map((name, i) => ({ name, hidden: !!(meta[i] && meta[i].Hidden), rows: X.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '', raw: false }) }));
+}
+async function readBook(file) {
   const buf = await file.arrayBuffer();
-  if (/\.(xlsx|xlsm|xls|ods)$/.test(name)) {
-    const X = await loadXLSX();
-    const wb = X.read(buf, { type: 'array' });
-    return X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '', raw: false });
-  }
+  if (/\.(xlsx|xlsm|xls|ods)$/i.test(file.name)) { const X = await loadXLSX(); return wbSheets(X, buf); }
   let txt;
   try { txt = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { txt = new TextDecoder('windows-1252').decode(buf); }
-  return parseCSV(txt);
+  return [{ name: null, hidden: false, rows: parseCSV(txt) }];
 }
-function sheetUrls(u) {
+function sheetKey(u) {
+  const m = String(u).match(/\/spreadsheets\/d\/e\/([\w-]+)/) || String(u).match(/\/spreadsheets\/d\/([\w-]+)/);
+  return m ? m[1] : null;
+}
+function workbookUrl(u) {
+  let m = u.match(/\/spreadsheets\/d\/e\/([\w-]+)/);
+  if (m) return `https://docs.google.com/spreadsheets/d/e/${m[1]}/pub?output=xlsx`;
+  m = u.match(/\/spreadsheets\/d\/([\w-]+)/);
+  return m ? `https://docs.google.com/spreadsheets/d/${m[1]}/export?format=xlsx` : null;
+}
+function sheetUrls(u, tab) {
   u = u.trim();
-  const gid = (u.match(/[#&?]gid=(\d+)/) || [])[1];
+  const gid = tab ? null : (u.match(/[#&?]gid=(\d+)/) || [])[1];
+  const sel = tab ? '&sheet=' + encodeURIComponent(tab) : gid ? '&gid=' + gid : '';
   let m = u.match(/\/spreadsheets\/d\/e\/([\w-]+)/);
   if (m) return [`https://docs.google.com/spreadsheets/d/e/${m[1]}/pub?output=csv${gid ? '&gid=' + gid : ''}`];
   m = u.match(/\/spreadsheets\/d\/([\w-]+)/);
-  if (m) return [`https://docs.google.com/spreadsheets/d/${m[1]}/gviz/tq?tqx=out:csv${gid ? '&gid=' + gid : ''}`, `https://docs.google.com/spreadsheets/d/${m[1]}/export?format=csv${gid ? '&gid=' + gid : ''}`];
+  if (m) return [`https://docs.google.com/spreadsheets/d/${m[1]}/gviz/tq?tqx=out:csv${sel}`, ...(tab ? [] : [`https://docs.google.com/spreadsheets/d/${m[1]}/export?format=csv${gid ? '&gid=' + gid : ''}`])];
   return /^https?:\/\//.test(u) ? [u] : [];
 }
-async function fetchSheet(u) {
-  const urls = sheetUrls(u);
+const NO_WEB_ORIGIN = location.origin === 'null' || location.protocol === 'file:';
+const SHEET_ERR = NO_WEB_ORIGIN
+  ? 'Aperto così (come file sul computer o in un’anteprima), il browser non può leggere i Fogli Google: funzionerà quando Somiglianze sarà pubblicato su un sito. Per ora scarica il foglio come Excel (File › Scarica › Microsoft Excel) e usa «Importa CSV o Excel»: ogni scheda diventa un mazzo.'
+  : 'Non riesco a leggere il foglio. Condividilo con «Chiunque abbia il link» (lettore) oppure pubblicalo sul web (File › Condividi › Pubblica sul web).';
+async function fetchSheet(u, tab) {
+  const urls = sheetUrls(u, tab);
   if (!urls.length) throw new Error('Il link non sembra un Foglio Google.');
   for (const url of urls) {
     try {
@@ -702,7 +722,92 @@ async function fetchSheet(u) {
       return parseCSV(t);
     } catch {}
   }
-  throw new Error('Non riesco a leggere il foglio. Condividilo con «Chiunque abbia il link» (lettore) oppure pubblicalo sul web (File › Condividi › Pubblica sul web).');
+  throw new Error(SHEET_ERR);
+}
+/* Scarica il Foglio intero come file Excel (tutte le schede con il loro nome).
+   Se non si riesce, ripiega sulla lettura di una sola scheda in CSV. */
+async function fetchWorkbook(u, tab) {
+  const url = workbookUrl(u);
+  if (!url) throw new Error('Il link non sembra un Foglio Google.');
+  try {
+    const r = await fetch(url);
+    if (r.ok) {
+      const buf = await r.arrayBuffer();
+      const h = new Uint8Array(buf.slice(0, 2));
+      if (h[0] === 0x50 && h[1] === 0x4b) { const X = await loadXLSX(); return wbSheets(X, buf); }
+    }
+  } catch {}
+  return [{ name: tab || null, hidden: false, rows: await fetchSheet(u, tab) }];
+}
+const cardSig = cards => cards.map(c => c.n.trim().toLowerCase() + '|' + (c.img || '')).sort().join('\n');
+/* origin: { kind: 'sheet' | 'file', key, url?, fallback } */
+function importBook(sheets, origin, link) {
+  const res = { added: [], updated: [], same: [], skipped: [], short: [] };
+  const usable = sheets.filter(sh => { if (skipSheet(sh)) { res.skipped.push(sh.name); return false; } return true; });
+  usable.forEach((sh, idx) => {
+    const cards = rowsToCards(sh.rows);
+    if (!cards.length) { if (sh.name) res.skipped.push(sh.name); return; }
+    const tab = sh.name || null;
+    const name = !tab || (usable.length === 1 && DEFAULT_SHEET.test(tab)) ? origin.fallback : tab;
+    let d = S.decks.find(x => x.srcKey === origin.key && (x.tab || null) === tab);
+    if (!d && origin.kind === 'sheet' && idx === 0) d = S.decks.find(x => !x.srcKey && x.src && sheetKey(x.src) === origin.key);
+    const isShort = cards.length < MIN_CARDS;
+    if (d) {
+      d.srcKey = origin.key; d.tab = tab;
+      if (origin.kind === 'sheet' && link) d.src = origin.url;
+      if (cardSig(d.cards) === cardSig(cards)) { res.same.push(d.name); return; }
+      const before = new Set(d.cards.map(c => c.n.trim().toLowerCase())), after = new Set(cards.map(c => c.n.trim().toLowerCase()));
+      const plus = [...after].filter(n => !before.has(n)).length, minus = [...before].filter(n => !after.has(n)).length;
+      d.cards = cards; d.synced = Date.now();
+      if (isShort) res.short.push({ name: d.name, n: cards.length });
+      res.updated.push({ name: d.name, diff: [plus ? '+' + plus : '', minus ? '−' + minus : ''].filter(Boolean).join(' ') });
+    } else {
+      d = { id: uid(), name, cards, temp: S.pref.keep === 'lesson', srcKey: origin.key, tab };
+      if (origin.kind === 'sheet' && link) { d.src = origin.url; d.synced = Date.now(); }
+      S.decks.push(d); res.added.push(name);
+      if (isShort) res.short.push({ name, n: cards.length });
+    }
+  });
+  return res;
+}
+function importSummary(r) {
+  const q = n => `«${n}»`;
+  const L = [];
+  if (r.added.length) L.push((r.added.length === 1 ? 'Nuovo mazzo: ' : `${r.added.length} mazzi nuovi: `) + r.added.map(q).join(', '));
+  if (r.updated.length) L.push('Aggiornati: ' + r.updated.map(u => q(u.name) + (u.diff ? ` (${u.diff})` : '')).join(', '));
+  if (r.same.length) L.push('Già uguali, non copiati: ' + r.same.map(q).join(', '));
+  if (r.skipped.length) L.push('Schede saltate: ' + r.skipped.map(q).join(', '));
+  if (r.short.length) L.push('Attenzione: ' + r.short.map(x => `${q(x.name)} ha ${x.n} carte`).join(', ') + ` (ne servono almeno ${MIN_CARDS}).`);
+  return L.join('\n');
+}
+function finishImport(r) {
+  if (!r.added.length && !r.updated.length && !r.same.length) return setMsg(r.skipped.length ? importSummary(r) + '\nNon ho trovato carte da importare.' : 'Non ho trovato carte: serve una colonna con i nomi.');
+  if (!saveDecks()) return;
+  S.view = 'decks'; S.ui.gsOpen = false; S.ui.delAsk = null;
+  setMsg(importSummary(r), true); scrollTo(0, 0);
+}
+function appendBook(sheets) {
+  const d = deckById(S.editId); if (!d) return;
+  const have = new Set(d.cards.map(c => c.n.trim().toLowerCase()));
+  let add = 0, dup = 0;
+  sheets.filter(sh => !skipSheet(sh)).forEach(sh => rowsToCards(sh.rows).forEach(c => {
+    const k = c.n.trim().toLowerCase();
+    if (have.has(k)) dup++; else { have.add(k); d.cards.push(c); add++; }
+  }));
+  if (!add && !dup) return setMsg('Non ho trovato carte: serve una colonna con i nomi.');
+  if (add && !saveDecks()) return;
+  S.ui.gsOpen = false;
+  setMsg(add ? `Aggiunte ${add} carte${dup ? `; ${dup} erano già nel mazzo e non le ho copiate` : ''}.` : 'Tutte le carte erano già nel mazzo: non ho aggiunto niente.', true);
+}
+async function refreshDeck(d) {
+  const sheets = await fetchWorkbook(d.src, d.tab);
+  const sh = d.tab ? sheets.find(x => x.name === d.tab) : sheets.find(x => !skipSheet(x));
+  if (!sh) throw new Error(`Nel foglio non trovo più la scheda «${d.tab}»: forse è stata rinominata. Importa di nuovo il foglio.`);
+  const cards = rowsToCards(sh.rows);
+  if (!cards.length) throw new Error('Nella scheda non ho trovato carte.');
+  if (!d.srcKey) { d.srcKey = sheetKey(d.src); d.tab = sh.name || null; }
+  d.cards = cards; d.synced = Date.now(); saveDecks();
+  return cards.length;
 }
 function fileToDataUrl(file, max = 480) {
   return new Promise((res, rej) => {
@@ -837,8 +942,9 @@ function vGuide() {
       <p>Ogni carta è un testo (un personaggio, una parola, un luogo, un concetto) e, se vuoi, un’immagine. Servono almeno ${MIN_CARDS} carte: 12 vanno sul tavolo, le altre al suggeritore per dare gli indizi. Più carte metti, più le partite saranno varie.</p>
       <ul>
         <li><b>A mano</b>: in «Gestisci i mazzi» crea un mazzo e aggiungi le carte una per una.</li>
-        <li><b>Da un file CSV o Excel</b>: una colonna <b>nome</b> e, se vuoi, una colonna <b>immagine</b> con il link a una foto. La prima riga può contenere le intestazioni. <button class="lnk" data-act="template">Scarica il modello CSV</button></li>
-        <li><b>Da un Foglio Google</b>: condividi il foglio con «Chiunque abbia il link» (lettore) oppure pubblicalo sul web, poi incolla il link. Se lo lasci <b>collegato</b>, a ogni partita le carte vengono ricaricate dal foglio: basta modificare il foglio per aggiornare il mazzo.</li>
+        <li><b>Da un file CSV o Excel</b>: una colonna <b>nome</b> e, se vuoi, una colonna <b>immagine</b> con il link a una foto. La prima riga può contenere le intestazioni. In un file Excel ogni foglio diventa un mazzo con il nome del foglio. <button class="lnk" data-act="template">Scarica il modello CSV</button></li>
+        <li><b>Da un Foglio Google</b>: condividi il foglio con «Chiunque abbia il link» (lettore) oppure pubblicalo sul web, poi incolla il link. Ogni scheda diventa un mazzo con il nome della scheda. Se lasci i mazzi <b>collegati</b>, a ogni partita le carte vengono ricaricate dal foglio: basta modificare il foglio per aggiornare il mazzo.</li>
+        <li><b>Più mazzi in un solo file</b>: le schede il cui nome inizia con il trattino basso (per esempio «_istruzioni») e quelle nascoste vengono saltate. Se importi di nuovo lo stesso file o lo stesso foglio, i mazzi già presenti vengono aggiornati e quelli uguali non vengono copiati. Se rinomini una scheda, diventa un mazzo nuovo.</li>
         <li><b>Immagini</b>: puoi incollare un link (vanno bene i file di Google Drive condivisi con chiunque abbia il link) oppure caricare una foto. Le foto caricate occupano spazio nel browser: per mazzi con molte immagini meglio i link.</li>
       </ul>
     </div>
@@ -934,8 +1040,8 @@ function gsBox(target) {
   return `<div class="addbox" style="margin-bottom:14px">
     <label class="fl" for="gsUrl">Link del Foglio Google</label>
     <div class="row"><input id="gsUrl" class="grow" type="url" placeholder="https://docs.google.com/spreadsheets/d/…" data-target="${target}"><button class="btn sm or" data-act="importSheet" data-target="${target}">Importa</button></div>
-    ${target === 'newDeck' ? `<label class="chk"><input type="checkbox" id="gsLink" ${S.ui.gsLink ? 'checked' : ''}> Tieni il mazzo collegato al foglio: a ogni partita le carte vengono ricaricate da lì</label>` : ''}
-    <p class="muted small" style="margin:8px 0 0">Il foglio deve essere condiviso con «Chiunque abbia il link» oppure pubblicato sul web. Si legge il primo foglio, o quello indicato nel link.</p>
+    ${target === 'newDeck' ? `<label class="chk"><input type="checkbox" id="gsLink" ${S.ui.gsLink ? 'checked' : ''}> Tieni i mazzi collegati al foglio: a ogni partita le carte vengono ricaricate da lì</label>` : ''}
+    <p class="muted small" style="margin:8px 0 0">${target === 'newDeck' ? 'Ogni scheda diventa un mazzo con il nome della scheda; quelle che iniziano con «_» vengono saltate. Se un mazzo c’è già, viene aggiornato.' : 'Le carte di tutte le schede vengono aggiunte a questo mazzo, senza doppioni.'} Il foglio deve essere condiviso con «Chiunque abbia il link» oppure pubblicato sul web.</p>
   </div>`;
 }
 const ICO_IMG = `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 12 L7 8 L10 11 L12 9 L14 11" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>`;
@@ -945,7 +1051,7 @@ function vEdit() {
   const n = d.cards.length, linked = !!d.src;
   let body;
   if (linked) {
-    body = `<div class="note"><b>Collegato a un Foglio Google.</b> Le carte si aggiornano dal foglio a ogni partita: per cambiarle modifica il foglio.
+    body = `<div class="note"><b>Collegato ${d.tab ? `alla scheda «${esc(d.tab)}» di` : 'a'} un Foglio Google.</b> Le carte si aggiornano dal foglio a ogni partita: per cambiarle modifica il foglio.
         <div class="row" style="margin-top:8px"><button class="btn sm ink" data-act="syncDeck" data-id="${d.id}">Aggiorna ora</button><button class="lnk" data-act="unlink" data-id="${d.id}">Scollega per modificarlo qui</button></div></div>
       ${S.ui.msg ? `<div class="msg ${S.ui.msgOk ? 'ok' : ''}" role="status">${esc(S.ui.msg)}</div>` : ''}
       <div style="margin-top:10px">${d.cards.map((c, i) => `<div class="rorow"><span class="idx mono" style="font-size:14px;color:var(--tx2)">${pad(i + 1)}</span>${c.img ? `<span class="tiny" ${thumbStyle(c.img)}></span>` : '<span></span>'}<span>${esc(c.n)}</span></div>`).join('') || '<p class="muted">Il foglio non ha carte.</p>'}</div>`;
@@ -1177,12 +1283,8 @@ if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitA
 async function syncDeck(d) {
   if (!d || !d.src) return;
   setMsg('Aggiorno il mazzo dal Foglio Google…', true);
-  try {
-    const fresh = rowsToCards(await fetchSheet(d.src));
-    if (!fresh.length) return setMsg('Nel foglio non ho trovato carte.');
-    d.cards = fresh; d.synced = Date.now();
-    if (saveDecks()) setMsg(`Mazzo aggiornato: ${fresh.length} carte.`, true);
-  } catch (e) { setMsg(e.message); }
+  try { const n = await refreshDeck(d); setMsg(`Mazzo aggiornato: ${n} carte.`, true); }
+  catch (e) { setMsg(e.message); }
 }
 const ACT = {
   go: b => { S.view = b.dataset.v; S.ui.msg = ''; S.ui.gsOpen = false; S.ui.delAsk = null; S.ui.wipeAsk = false; S.ui.imgRow = null; render(); scrollTo(0, 0); },
@@ -1215,8 +1317,11 @@ const ACT = {
     const lk = document.getElementById('gsLink'); const link = target === 'newDeck' && (!lk || lk.checked);
     S.ui.gsLink = !lk || lk.checked;
     setMsg('Leggo il foglio…', true);
-    try { const cards = rowsToCards(await fetchSheet(u)); addImported(cards, target, 'Mazzo da Foglio Google', null, link ? u : null); }
-    catch (e) { setMsg(e.message); }
+    try {
+      const sheets = await fetchWorkbook(u);
+      if (target === 'appendDeck') appendBook(sheets);
+      else finishImport(importBook(sheets, { kind: 'sheet', key: sheetKey(u), url: u, fallback: 'Mazzo da Foglio Google' }, link));
+    } catch (e) { setMsg(e.message); }
   },
   addCard: () => {
     const d = deckById(S.editId); const n = document.getElementById('addN'), im = document.getElementById('addImg');
@@ -1247,19 +1352,6 @@ const ACT = {
   openOther: () => { S.ui.menu = false; openOther(); },
   fullscreen: () => { S.ui.menu = false; render(); const el = document.documentElement; (el.requestFullscreen ? el.requestFullscreen() : Promise.reject()).catch(() => flash('Schermo intero non disponibile: usa il tasto F11.')); },
 };
-function addImported(cards, target, fallbackName, fileName, src) {
-  if (!cards.length) return setMsg('Non ho trovato carte: serve una colonna con i nomi.');
-  if (target === 'appendDeck') {
-    const d = deckById(S.editId); d.cards.push(...cards);
-    if (saveDecks()) setMsg(`Aggiunte ${cards.length} carte.`, true);
-  } else {
-    const d = { id: uid(), name: (fileName || fallbackName).replace(/\.[^.]+$/, ''), cards, temp: S.pref.keep === 'lesson' };
-    if (src) { d.src = src; d.synced = Date.now(); }
-    S.decks.push(d);
-    if (saveDecks()) { S.editId = d.id; S.view = 'edit'; S.ui.gsOpen = false; setMsg(`Importate ${cards.length} carte. Controlla i nomi e dai un nome al mazzo.`, true); scrollTo(0, 0); }
-  }
-}
-
 $app.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
   const f = ACT[b.dataset.act]; if (f) f(b, e);
@@ -1279,7 +1371,13 @@ $app.addEventListener('change', async e => {
   if (t.type === 'file' && t.files && t.files[0]) {
     const file = t.files[0], kind = t.dataset.file;
     try {
-      if (kind === 'newDeck' || kind === 'appendDeck') { setMsg('Leggo il file…', true); addImported(rowsToCards(await readTable(file)), kind, 'Mazzo importato', file.name); }
+      if (kind === 'newDeck' || kind === 'appendDeck') {
+        setMsg('Leggo il file…', true);
+        const sheets = await readBook(file);
+        const base = file.name.replace(/\.[^.]+$/, '');
+        if (kind === 'appendDeck') appendBook(sheets);
+        else finishImport(importBook(sheets, { kind: 'file', key: 'file:' + base.toLowerCase(), fallback: base }, false));
+      }
       else if (kind === 'addImg') { S.ui.addImgData = await fileToDataUrl(file); const n = document.getElementById('addN'); const keepName = n ? n.value : ''; render(); const nn = document.getElementById('addN'); if (nn) { nn.value = keepName; nn.focus(); } }
       else if (kind === 'rowImg') { const d = deckById(S.editId); d.cards[+t.dataset.i].img = await fileToDataUrl(file); saveDecks(); render(); }
     } catch (err) { setMsg('Non riesco a leggere il file: ' + (err.message || err)); }
