@@ -212,7 +212,7 @@ details[open] > summary::after{content:' −'}
 .modalbox .row{margin-top:10px}
 .center{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center}
 
-/* v1.1 */
+/* mazzi, guida, informazioni */
 .badge{display:inline-block;font-family:'DM Mono',monospace;font-size:12px;font-weight:500;background:var(--ink2);color:var(--paper);padding:2px 7px;margin:4px 6px 0 0;line-height:1.4;font-stretch:100%}
 .badge.or{background:var(--or);color:var(--ink2)}
 .soon{display:inline-block;font-family:'DM Mono',monospace;font-size:12px;background:var(--ink2);color:var(--or);padding:2px 7px;margin-top:4px}
@@ -235,12 +235,12 @@ kbd{font-family:'DM Mono',monospace;font-size:14px;border:2px solid var(--ink);b
 .gsec li .lnk{min-height:0;padding:0;font-size:inherit}
 .side h2{font-size:26px}
 
-/* v1.5 */
+/* pagina iniziale a colonna unica, spunta Temporaneo */
 .homegrid.one{grid-template-columns:1fr;max-width:860px;margin:0 auto}
 .homegrid.one .decklist{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
 .wipe{margin-top:18px}
 .chk.inline{margin:0;min-height:44px;font-weight:700}
-/* v1.3 */
+/* pagina del mazzo, attesa sulla LIM, tavolo in miniatura */
 .msg{white-space:pre-line}
 .seg{display:flex;flex-wrap:wrap;align-items:center;row-gap:8px;margin:16px 0 4px}
 .seglbl{font-weight:800;font-stretch:85%;font-size:18px;margin-right:12px}
@@ -266,7 +266,7 @@ kbd{font-family:'DM Mono',monospace;font-size:14px;border:2px solid var(--ink);b
 <div id="app"></div>
 <script type="module">
 /* =====================================================================
-   SOMIGLIANZE · versione 1.5
+   SOMIGLIANZE · versione 1.0.5
    Strumento didattico gratuito e senza scopo di lucro per l'uso in classe.
    Si ispira alle meccaniche dei giochi di deduzione da tavolo, ma non è
    collegato ad alcun editore e non ne usa nomi, illustrazioni o testi.
@@ -286,7 +286,7 @@ kbd{font-family:'DM Mono',monospace;font-size:14px;border:2px solid var(--ink);b
      }
    }
    ===================================================================== */
-const VERSION = '1.5';
+const VERSION = '1.0.5';
 const MULTI_DEVICE = false;
 const FIREBASE_CONFIG = null;
 
@@ -626,7 +626,7 @@ function openOther() {
   const feat = other === 'lim' ? 'popup=yes,width=1280,height=760' : 'popup=yes,width=480,height=900';
   const w = window.open(url, 'somiglianze-' + other, feat);
   S.ui.opened = true;
-  if (!w) flash('Il browser ha bloccato la finestra: consenti i popup per questo sito, oppure apri a mano il link indicato.');
+  if (!w) flash('Il browser ha bloccato la finestra: consenti i popup per questo sito e riprova.');
   render();
 }
 
@@ -825,7 +825,7 @@ function fileToDataUrl(file, max = 480) {
         const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
         res(c.toDataURL('image/jpeg', 0.8));
       };
-      im.onerror = () => rej(new Error('Immagine non valida'));
+      im.onerror = () => rej(new Error('immagine non valida'));
       im.src = fr.result;
     };
     fr.onerror = rej; fr.readAsDataURL(file);
@@ -856,8 +856,8 @@ async function fillQRs() {
    ===================================================================== */
 function deckOpt(d, p) {
   const n = d.cards.length, ok = n >= MIN_CARDS;
-  const meta = [`${n} carte`, d.src ? 'Foglio Google' : ''].filter(Boolean).join(' · ');
-  return `<button class="opt" data-act="pick" data-k="deck" data-v="${d.id}" aria-pressed="${ok && p.deck === d.id}" ${ok ? '' : 'disabled'}><b>${esc(d.name)}</b><small>${meta}${ok ? '' : ` · <span class="warn">ne servono almeno ${MIN_CARDS}</span>`}</small>${d.temp ? '<span class="badge or">temporaneo</span>' : ''}</button>`;
+  const meta = `${n} carte`;
+  return `<button class="opt" data-act="pick" data-k="deck" data-v="${d.id}" aria-pressed="${ok && p.deck === d.id}" ${ok ? '' : 'disabled'}><b>${esc(d.name)}</b><small>${meta}${ok ? '' : ` · <span class="warn">ne servono almeno ${MIN_CARDS}</span>`}${d.src ? ' · Foglio Google' : ''}</small>${d.temp ? '<span class="badge or">temporaneo</span>' : ''}</button>`;
 }
 function emptyDecks(fileId) {
   return `<div class="empty">
@@ -897,9 +897,9 @@ function vHome() {
       <h2 id="h-new">Nuova partita</h2>
       <div class="step"><span class="stepn mono">1</span>Scegli il mazzo</div>
       ${has ? `<div class="decklist">${S.decks.map(d => deckOpt(d, p)).join('')}</div>
-      ${valid.length ? '' : `<p class="warn" style="margin:12px 0 0">Nessun mazzo ha ancora ${MIN_CARDS} carte: completane uno in «Gestisci i mazzi».</p>`}
-      <div class="row" style="margin-top:10px"><button class="lnk" data-act="go" data-v="decks">Gestisci i mazzi</button></div>` : emptyDecks('fNewH')}
-      <div class="step"><span class="stepn mono">2</span>Dove giocate?</div>
+      ${valid.length ? '' : `<p class="warn" style="margin:12px 0 0">Nessun mazzo ha ancora ${MIN_CARDS} carte: completane uno in «I miei mazzi».</p>`}
+      <div class="row" style="margin-top:10px"><button class="lnk" data-act="go" data-v="decks">I miei mazzi</button></div>` : emptyDecks('fNewH')}
+      <div class="step"><span class="stepn mono">2</span>Dove si gioca?</div>
       <div class="opts">
         <button class="opt" data-act="pick" data-k="mode" data-v="local" aria-pressed="${p.mode === 'local'}"><b>Stesso PC</b><small>La LIM fa da secondo schermo: due finestre sullo stesso computer.</small></button>
         <button class="opt" data-act="pick" data-k="mode" data-v="fb" aria-pressed="${p.mode === 'fb'}" ${fc ? '' : 'disabled'}><b>Due dispositivi</b><small>LIM e telefono collegati con un codice stanza.</small>${fc ? '' : '<span class="soon">Presto disponibile</span>'}</button>
@@ -926,7 +926,7 @@ function vGuide() {
       <button class="lnk" data-act="jump" data-anchor="g-mazzo">Preparare un mazzo</button> ·
       <button class="lnk" data-act="jump" data-anchor="g-dati">Dove restano i mazzi</button> ·
       <button class="lnk" data-act="jump" data-anchor="g-lim">Giocare con la LIM</button> ·
-      <button class="lnk" data-act="jump" data-anchor="g-regole">Regole</button> ·
+      <button class="lnk" data-act="jump" data-anchor="g-regole">Regole del gioco</button> ·
       <button class="lnk" data-act="jump" data-anchor="g-info">Informazioni</button>
     </nav>
 
@@ -934,8 +934,8 @@ function vGuide() {
       <h3>1. Preparare un mazzo</h3>
       <p>Ogni carta è un testo (un personaggio, una parola, un luogo, un concetto) e, se vuoi, un’immagine. Servono almeno ${MIN_CARDS} carte: 12 vanno sul tavolo, le altre al suggeritore per dare gli indizi. Più carte metti, più le partite saranno varie.</p>
       <ul>
-        <li><b>A mano</b>: in «Gestisci i mazzi» crea un mazzo e aggiungi le carte una per una.</li>
-        <li><b>Da un file CSV o Excel</b>: una colonna <b>nome</b> e, se vuoi, una colonna <b>immagine</b> con il link a una foto. La prima riga può contenere le intestazioni. In un file Excel ogni foglio diventa un mazzo con il nome del foglio. <button class="lnk" data-act="template">Scarica il modello CSV</button></li>
+        <li><b>A mano</b>: in «I miei mazzi» premi «Crea un mazzo» e aggiungi le carte una per una.</li>
+        <li><b>Da un file CSV o Excel</b>: una colonna <b>nome</b> e, se vuoi, una colonna <b>immagine</b> con il link a una foto. La prima riga può contenere le intestazioni. In un file Excel ogni scheda diventa un mazzo con il nome della scheda. <button class="lnk" data-act="template">Scarica il modello CSV</button></li>
         <li><b>Da un Foglio Google</b>: condividi il foglio con «Chiunque abbia il link» (lettore) oppure pubblicalo sul web, poi incolla il link. Ogni scheda diventa un mazzo con il nome della scheda. Se lasci i mazzi <b>collegati</b>, a ogni partita le carte vengono ricaricate dal foglio: basta modificare il foglio per aggiornare il mazzo.</li>
         <li><b>Più mazzi in un solo file</b>: le schede il cui nome inizia con il trattino basso (per esempio «_istruzioni») e quelle nascoste vengono saltate. Se importi di nuovo lo stesso file o lo stesso foglio, i mazzi già presenti vengono aggiornati e quelli uguali non vengono copiati. Se rinomini una scheda, diventa un mazzo nuovo.</li>
         <li><b>Immagini</b>: puoi incollare un link (vanno bene i file di Google Drive condivisi con chiunque abbia il link) oppure caricare una foto. Le foto caricate occupano spazio nel browser: per mazzi con molte immagini meglio i link.</li>
@@ -946,7 +946,7 @@ function vGuide() {
       <h3>2. Dove restano i mazzi</h3>
       <p>Somiglianze non ha account e non carica niente sul sito: i mazzi restano nel browser che stai usando. Di solito un mazzo resta salvato: lo ritrovi la prossima volta, sullo stesso computer e con lo stesso browser.</p>
       <p><b>Mazzi temporanei.</b> Se nella pagina del mazzo spunti «Temporaneo», il mazzo resta disponibile solo finché la scheda del browser è aperta: quando la chiudi, sparisce dal computer. Puoi ricaricare la pagina e anche giocare più partite senza perderlo. Togli la spunta per salvarlo di nuovo.</p>
-      <div class="note"><b>Sui PC condivisi</b> (per esempio quelli delle LIM) chi usa lo stesso browser dopo di te vede i mazzi salvati. Spunta «Temporaneo», oppure a fine ora usa «Elimina tutti i miei mazzi da questo PC» in fondo a «Gestisci i mazzi». La soluzione più comoda è tenere i mazzi in un tuo Foglio Google e importarli dal link quando servono.</div>
+      <div class="note"><b>Sui PC condivisi</b> (per esempio quelli delle LIM) chi usa lo stesso browser dopo di te vede i mazzi salvati. Spunta «Temporaneo», oppure a fine ora usa «Elimina tutti i miei mazzi da questo PC» in fondo a «I miei mazzi». La soluzione più comoda è tenere i mazzi in un tuo Foglio Google e importarli dal link quando servono.</div>
       <p>Per portare un mazzo su un altro computer usa «Esporta mazzo» nella pagina del mazzo e poi importa il file. La partita in corso resta sul PC finché non la chiudi dal menu, e comunque viene cancellata dopo ${LOCAL_MAX_HOURS} ore.</p>
     </div>
 
@@ -968,7 +968,7 @@ function vGuide() {
     </div>
 
     <div class="gsec" id="g-info">
-      <h3>5. Informazioni e note legali</h3>
+      <h3>5. Informazioni</h3>
       <p>${esc(DISCLAIMER)}</p>
       <p><b>Privacy.</b> Somiglianze non usa account, non raccoglie dati personali e non invia mazzi o partite a nessun server: tutto resta nel browser. Il gioco funziona anche senza internet. Si collega alla rete solo quando serve: per leggere un file Excel (scarica la libreria che lo apre), per importare un Foglio Google (letto direttamente da Google) e per mostrare le immagini indicate con un link.</p>
       <p><b>Caratteri tipografici.</b> Anybody e DM Mono, inclusi nel file con licenza SIL Open Font License 1.1.</p>
@@ -995,7 +995,7 @@ function vDecks() {
   <section class="panel">
     <h2>I miei mazzi</h2>
     <div class="row" style="margin:14px 0 6px">
-      <button class="btn sm ink" data-act="newDeck">Nuovo mazzo vuoto</button>
+      <button class="btn sm ink" data-act="newDeck">Crea un mazzo</button>
       <button class="btn sm ink" data-act="pickFile" data-for="fNew">Importa CSV o Excel</button>
       <input type="file" id="fNew" data-file="newDeck" accept="${FILE_ACCEPT}" hidden>
       <button class="btn sm ink" data-act="gsToggle">Importa da Foglio Google</button>
@@ -1096,7 +1096,7 @@ function limCard(c, i, r, sec) {
   if (ph === 'lost' && i === r.hit) return `<div class="card hit" data-fit><span class="tag">ERA LA SEGRETA</span><span class="cbody">${img}${nm}</span></div>`;
   if (r.fl[i]) return `<div class="cardout dots"><span class="mono">${num} · girata</span></div>`;
   if (ph === 'won' && i === sec) return `<div class="card hit" data-fit><span class="tag">LA SEGRETA</span><span class="cbody">${img}${nm}</span></div>`;
-  if (r.sel[i]) return `<button class="card sel" data-fit data-act="flip" data-i="${i}" aria-label="${esc(c.n)}: selezionata. Tocca di nuovo per girarla"><span class="cnum" aria-hidden="true">${num}</span><span class="stamp" aria-hidden="true">GIRA</span><span class="cbody">${img}${nm}</span></button>`;
+  if (r.sel[i]) return `<button class="card sel" data-fit data-act="flip" data-i="${i}" aria-label="${esc(c.n)}: selezionata. Un altro tocco la gira"><span class="cnum" aria-hidden="true">${num}</span><span class="stamp" aria-hidden="true">GIRA</span><span class="cbody">${img}${nm}</span></button>`;
   return `<button class="card" data-fit data-act="sel" data-i="${i}" ${ph === 'flip' ? '' : 'disabled'} aria-label="${esc(c.n)}"><span class="cnum" aria-hidden="true">${num}</span><span class="cbody">${img}${nm}</span></button>`;
 }
 function statusChip() {
@@ -1125,7 +1125,7 @@ function vLim() {
   if (ph === 'flip') {
     const slots = Array.from({ length: need }, (_, k) => `<span class="${k < done ? 'f' : k < done + nSel ? 's' : ''}"></span>`).join('');
     foot = `<div class="big">Girate <span class="or">${done}</span> di ${need}</div>
-      <div class="mono hint">${S.ui.flash ? esc(S.ui.flash) : nSel ? 'un altro tocco gira le carte arancio' : 'tocca una carta per selezionarla'}</div>
+      <div class="mono hint">${S.ui.flash ? esc(S.ui.flash) : nSel ? 'un altro tocco gira le carte arancio' : 'toccate una carta per selezionarla'}</div>
       <div class="slots" style="grid-template-columns:repeat(${need},minmax(0,1fr))" aria-hidden="true">${slots}</div>`;
   } else if (ph === 'clue') {
     foot = `<div class="big sm">Girerete ${need} ${need === 1 ? 'carta' : 'carte'}</div>`;
@@ -1376,9 +1376,4 @@ loadDecks();
   if (fbConfig()) {
     if (h.get('stanza') && /^(lim|sugg)$/.test(h.get('ruolo') || '')) return enterGame({ mode: 'fb', code: h.get('stanza'), role: h.get('ruolo') });
     if (h.get('entra')) { setHash(''); render(); return joinGame(h.get('entra')); }
-  } else if (location.hash) setHash('');
-  render();
-})();
-</script>
-</body>
-</html>
+  } else if (location.hash) se
