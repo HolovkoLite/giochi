@@ -234,13 +234,33 @@ kbd{font-family:'DM Mono',monospace;font-size:14px;border:2px solid var(--ink);b
 .toc .lnk{font-size:15px;min-height:36px}
 .gsec li .lnk{min-height:0;padding:0;font-size:inherit}
 .side h2{font-size:26px}
+
+/* v1.3 */
+.seg{display:flex;flex-wrap:wrap;align-items:center;row-gap:8px;margin:16px 0 4px}
+.seglbl{font-weight:800;font-stretch:85%;font-size:18px;margin-right:12px}
+.segb{min-height:44px;padding:0 14px;border:3px solid var(--ink);background:var(--white);color:var(--ink2);font-size:15px}
+.segb + .segb{border-left:none}
+.segb[aria-pressed="true"]{background:var(--or);font-weight:700}
+.links{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center}
+.crow{grid-template-columns:34px minmax(0,1fr) auto 44px !important}
+.imgbtn{min-height:44px;border:3px solid var(--ink);background:var(--white);color:var(--ink2);display:inline-flex;align-items:center;gap:8px;padding:0 10px;font-size:15px;white-space:nowrap}
+.imgbtn[aria-expanded="true"]{background:var(--or)}
+.tiny{width:26px;height:26px;border:2px solid var(--ink);background:var(--paper) center/cover no-repeat;flex:none}
+.cimgp{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px;border:3px dashed var(--ink);background:var(--white);margin:-2px 0 6px}
+.cimgp input{flex:1;min-width:200px}
+.rorow{display:grid;grid-template-columns:34px auto minmax(0,1fr);gap:10px;align-items:center;padding:8px 0;border-bottom:2px solid #d9d2c3;font-size:17px}
+.rorow .tiny{width:34px;height:34px}
+.slotc{font-family:'Anybody',sans-serif;font-weight:900;font-size:64px;color:var(--li)}
+.mnm{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-weight:700;font-size:12px;line-height:1.12;font-stretch:85%;hyphens:auto;-webkit-hyphens:auto;overflow-wrap:break-word}
+@media (max-width:720px){.crow .curl{order:initial;grid-column:auto}}
+
 </style>
 </head>
 <body>
 <div id="app"></div>
 <script type="module">
 /* =====================================================================
-   SOMIGLIANZE · versione 1.2
+   SOMIGLIANZE · versione 1.3
    Strumento didattico gratuito e senza scopo di lucro per l'uso in classe.
    Si ispira alle meccaniche dei giochi di deduzione da tavolo, ma non è
    collegato ad alcun editore e non ne usa nomi, illustrazioni o testi.
@@ -260,7 +280,7 @@ kbd{font-family:'DM Mono',monospace;font-size:14px;border:2px solid var(--ink);b
      }
    }
    ===================================================================== */
-const VERSION = '1.2';
+const VERSION = '1.3';
 const MULTI_DEVICE = false;
 const FIREBASE_CONFIG = null;
 
@@ -503,7 +523,7 @@ function playClue(k) {
 function newGame() {
   const r = S.room;
   const all = [...r.cards, ...r.hand, ...r.pile, ...r.clues].map(clean);
-  S.ui.hand = null; S.ui.menu = false; S.ui.confirmExit = false;
+  S.ui.hand = null; S.ui.menu = false; S.ui.confirmExit = false; S.ui.confirmNew = false;
   push(deal(all));
 }
 
@@ -726,7 +746,8 @@ async function fillQRs() {
    ===================================================================== */
 function deckOpt(d, p) {
   const n = d.cards.length, ok = n >= MIN_CARDS;
-  return `<button class="opt" data-act="pick" data-k="deck" data-v="${d.id}" aria-pressed="${p.deck === d.id}"><b>${esc(d.name)}</b><small>${n} carte${ok ? '' : ` · <span class="warn">ne servono almeno ${MIN_CARDS}</span>`}</small><span>${d.temp ? '<span class="badge">solo per questa lezione</span>' : ''}${d.src ? '<span class="badge">Foglio Google</span>' : ''}</span></button>`;
+  const meta = [`${n} carte`, d.src ? 'Foglio Google' : ''].filter(Boolean).join(' · ');
+  return `<button class="opt" data-act="pick" data-k="deck" data-v="${d.id}" aria-pressed="${ok && p.deck === d.id}" ${ok ? '' : 'disabled'}><b>${esc(d.name)}</b><small>${meta}${ok ? '' : ` · <span class="warn">ne servono almeno ${MIN_CARDS}</span>`}</small>${d.temp ? '<span class="badge or">solo per questa lezione</span>' : ''}</button>`;
 }
 function emptyDecks(fileId) {
   return `<div class="empty">
@@ -741,11 +762,12 @@ function emptyDecks(fileId) {
   </div>`;
 }
 function siteFoot() {
-  return `<footer class="foot mono">Somiglianze v${VERSION} · <button class="lnk" data-act="guide" data-anchor="g-info">Informazioni e note legali</button></footer>`;
+  return `<footer class="foot mono">Somiglianze v${VERSION} · <button class="lnk" data-act="guide" data-anchor="g-info">Informazioni</button></footer>`;
 }
 function vHome() {
   const p = S.pref, fc = fbConfig();
-  if (!deckById(p.deck) && S.decks[0]) p.deck = S.decks[0].id;
+  const valid = S.decks.filter(d => d.cards.length >= MIN_CARDS);
+  if (!valid.some(d => d.id === p.deck)) p.deck = valid[0] ? valid[0].id : null;
   if (p.mode === 'fb' && !fc) p.mode = 'local';
   const has = S.decks.length > 0;
   const ask = S.ui.joinAsk;
@@ -765,7 +787,8 @@ function vHome() {
       <h2 id="h-new">Nuova partita</h2>
       <div class="step"><span class="stepn mono">1</span>Scegli il mazzo</div>
       ${has ? `<div class="decklist">${S.decks.map(d => deckOpt(d, p)).join('')}</div>
-      <div class="row" style="margin-top:10px"><button class="lnk" data-act="go" data-v="decks">Gestisci i mazzi: crea, importa, modifica</button></div>` : emptyDecks('fNewH')}
+      ${valid.length ? '' : `<p class="warn" style="margin:12px 0 0">Nessun mazzo ha ancora ${MIN_CARDS} carte: completane uno in «Gestisci i mazzi».</p>`}
+      <div class="row" style="margin-top:10px"><button class="lnk" data-act="go" data-v="decks">Gestisci i mazzi</button></div>` : emptyDecks('fNewH')}
       <div class="step"><span class="stepn mono">2</span>Dove giocate?</div>
       <div class="opts">
         <button class="opt" data-act="pick" data-k="mode" data-v="local" aria-pressed="${p.mode === 'local'}"><b>Stesso PC</b><small>La LIM fa da secondo schermo: due finestre sullo stesso computer.</small></button>
@@ -776,7 +799,7 @@ function vHome() {
         <button class="opt" data-act="pick" data-k="role" data-v="lim" aria-pressed="${p.role === 'lim'}"><b>La LIM dei giocatori</b><small>Mostra le 12 carte da girare.</small></button>
         <button class="opt" data-act="pick" data-k="role" data-v="sugg" aria-pressed="${p.role === 'sugg'}"><b>Il suggeritore</b><small>Vede la carta segreta e gioca gli indizi.</small></button>
       </div>
-      <div class="row" style="margin-top:24px"><button class="btn or" data-act="start" ${S.ui.busy || !has ? 'disabled' : ''}>Inizia la partita</button></div>
+      <div class="row" style="margin-top:24px"><button class="btn or" data-act="start" ${S.ui.busy || !valid.length ? 'disabled' : ''}>Inizia la partita</button></div>
       ${S.ui.msg ? `<div class="msg ${S.ui.msgOk ? 'ok' : ''}" role="status">${esc(S.ui.msg)}</div>` : ''}
     </section>
     <div class="col side">
@@ -788,12 +811,8 @@ function vHome() {
           <li>Collega il PC alla LIM come schermo esteso.</li>
           <li>Avvia la partita e porta la finestra dei giocatori sulla LIM.</li>
         </ol>
+        <p class="muted" style="font-size:15px">I mazzi restano solo in questo browser: niente viene caricato sul sito.</p>
         <button class="btn sm ink" data-act="guide">Leggi come funziona</button>
-      </section>
-      <section class="panel" aria-labelledby="h-data">
-        <h2 id="h-data">I tuoi mazzi restano qui</h2>
-        <p>Niente viene caricato sul sito: i mazzi restano solo in questo browser. Sui PC condivisi scegli «Solo per questa lezione», oppure elimina i mazzi a fine ora.</p>
-        <button class="lnk" data-act="go" data-v="decks">Gestisci i mazzi</button>
       </section>
     </div>
   </div>
@@ -802,7 +821,7 @@ function vHome() {
 }
 function vGuide() {
   return `<div class="page">
-  <header class="ph">${LOGO(44)}<span class="title" style="font-size:38px">SOMIGLIANZE</span><button class="btn sm ghost back" data-act="go" data-v="home">Torna alla partita</button></header>
+  <header class="ph">${LOGO(44)}<span class="title" style="font-size:38px">SOMIGLIANZE</span><button class="btn sm ghost back" data-act="go" data-v="home">Torna all’inizio</button></header>
   <section class="panel guide">
     <h2>Come funziona</h2>
     <nav class="toc" aria-label="Sezioni">
@@ -865,40 +884,42 @@ function vGuide() {
 }
 function keepOpts() {
   const k = S.pref.keep;
-  return `<div class="opts" style="margin-top:6px">
-    <button class="opt" data-act="pick" data-k="keep" data-v="device" aria-pressed="${k === 'device'}"><b>Salvali su questo dispositivo</b><small>Li ritrovi la prossima volta su questo browser.</small></button>
-    <button class="opt" data-act="pick" data-k="keep" data-v="lesson" aria-pressed="${k === 'lesson'}"><b>Solo per questa lezione</b><small>Spariscono quando chiudi la scheda. Ideale sui PC condivisi.</small></button>
-  </div>`;
+  return `<div class="seg" role="group" aria-label="Dove tengo i nuovi mazzi">
+    <span class="seglbl">Nuovi mazzi:</span>
+    <button class="segb" data-act="pick" data-k="keep" data-v="device" aria-pressed="${k === 'device'}">su questo dispositivo</button>
+    <button class="segb" data-act="pick" data-k="keep" data-v="lesson" aria-pressed="${k === 'lesson'}">solo per questa lezione</button>
+  </div>
+  <p class="muted" style="font-size:15px;margin:4px 0 0">«Solo per questa lezione»: i mazzi spariscono quando chiudi la scheda. Utile sui PC condivisi.</p>`;
+}
+function deckMeta(d) {
+  const p = [`${d.cards.length} carte`];
+  if (d.cards.length < MIN_CARDS) p.push(`ne servono almeno ${MIN_CARDS}`);
+  if (!d.temp) p.push('su questo dispositivo');
+  if (d.src) p.push('Foglio Google');
+  return p.join(' · ');
 }
 function vDecks() {
   const list = S.decks.map(d => `<div class="dkrow">
-      <div class="nm2">${esc(d.name)}<small>${d.cards.length} carte${d.cards.length < MIN_CARDS ? ` · ne servono almeno ${MIN_CARDS}` : ''}${d.cards.some(c => c.img) ? ' · con immagini' : ''}</small>
-        <span><span class="badge ${d.temp ? 'or' : ''}">${storeLabel(d)}</span>${d.src ? '<span class="badge">collegato a un Foglio Google</span>' : ''}</span></div>
+      <div class="nm2">${esc(d.name)}<small>${deckMeta(d)}</small>${d.temp ? '<span class="badge or">solo per questa lezione</span>' : ''}</div>
       <button class="btn sm ink" data-act="edit" data-id="${d.id}">Modifica</button>
-      ${d.src ? `<button class="iconbtn" data-act="syncDeck" data-id="${d.id}">Aggiorna dal foglio</button>` : ''}
-      <button class="iconbtn" data-act="toggleTemp" data-id="${d.id}">${d.temp ? 'Salva su questo dispositivo' : 'Tieni solo per questa lezione'}</button>
-      <button class="iconbtn" data-act="export" data-id="${d.id}">Esporta CSV</button>
       ${S.ui.delAsk === d.id ? `<button class="iconbtn" data-act="delDeck" data-id="${d.id}" style="background:var(--or)">Conferma eliminazione</button>` : `<button class="iconbtn" data-act="delAsk" data-id="${d.id}">Elimina</button>`}
     </div>`).join('');
   return `<div class="page">
-  <header class="ph">${LOGO(44)}<span class="title" style="font-size:38px">SOMIGLIANZE</span><button class="btn sm ghost back" data-act="go" data-v="home">Torna alla partita</button></header>
+  <header class="ph">${LOGO(44)}<span class="title" style="font-size:38px">SOMIGLIANZE</span><button class="btn sm ghost back" data-act="go" data-v="home">Torna all’inizio</button></header>
   <section class="panel">
     <h2>I miei mazzi</h2>
     <p class="muted">I mazzi restano solo in questo browser: niente viene caricato sul sito.</p>
-    <h3>Dove tengo i nuovi mazzi?</h3>
     ${keepOpts()}
-    <div class="row" style="margin:20px 0 18px">
+    <div class="row" style="margin:20px 0 6px">
       <button class="btn sm ink" data-act="newDeck">Nuovo mazzo vuoto</button>
       <button class="btn sm ink" data-act="pickFile" data-for="fNew">Importa CSV o Excel</button>
       <input type="file" id="fNew" data-file="newDeck" accept="${FILE_ACCEPT}" hidden>
       <button class="btn sm ink" data-act="gsToggle">Importa da Foglio Google</button>
-      <button class="lnk" data-act="template">Scarica il modello CSV</button>
     </div>
+    <div class="links" style="margin-bottom:14px"><button class="lnk" data-act="template">Scarica il modello CSV</button><button class="lnk" data-act="guide" data-anchor="g-mazzo">Come preparare il file</button></div>
     ${S.ui.gsOpen ? gsBox('newDeck') : ''}
     ${S.ui.msg ? `<div class="msg ${S.ui.msgOk ? 'ok' : ''}" role="status" style="margin-bottom:14px">${esc(S.ui.msg)}</div>` : ''}
     <div class="dk">${list || '<p class="muted">Non hai ancora mazzi.</p>'}</div>
-    <h3>Come preparare il file</h3>
-    <p class="muted">Una colonna <b>nome</b> con il testo della carta e, se vuoi, una colonna <b>immagine</b> con il link a una foto. Vanno bene i link di Google Drive se il file è condiviso con chiunque abbia il link. La prima riga può contenere le intestazioni.</p>
     <div class="danger">
       <h3 style="margin-top:0">Hai finito su un PC condiviso?</h3>
       <p class="muted">Cancella da questo browser tutti i mazzi, le preferenze e l’eventuale partita in corso.</p>
@@ -910,51 +931,73 @@ function vDecks() {
 </div>`;
 }
 function gsBox(target) {
-  return `<div class="addbox">
+  return `<div class="addbox" style="margin-bottom:14px">
     <label class="fl" for="gsUrl">Link del Foglio Google</label>
     <div class="row"><input id="gsUrl" class="grow" type="url" placeholder="https://docs.google.com/spreadsheets/d/…" data-target="${target}"><button class="btn sm or" data-act="importSheet" data-target="${target}">Importa</button></div>
     ${target === 'newDeck' ? `<label class="chk"><input type="checkbox" id="gsLink" ${S.ui.gsLink ? 'checked' : ''}> Tieni il mazzo collegato al foglio: a ogni partita le carte vengono ricaricate da lì</label>` : ''}
     <p class="muted small" style="margin:8px 0 0">Il foglio deve essere condiviso con «Chiunque abbia il link» oppure pubblicato sul web. Si legge il primo foglio, o quello indicato nel link.</p>
   </div>`;
 }
+const ICO_IMG = `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 12 L7 8 L10 11 L12 9 L14 11" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>`;
+const thumbStyle = img => `style="background-image:url('${esc(img.replace(/'/g, '%27'))}')"`;
 function vEdit() {
   const d = deckById(S.editId); if (!d) { S.view = 'decks'; return vDecks(); }
-  const rows = d.cards.map((c, i) => `<div class="crow">
+  const n = d.cards.length, linked = !!d.src;
+  let body;
+  if (linked) {
+    body = `<div class="note"><b>Collegato a un Foglio Google.</b> Le carte si aggiornano dal foglio a ogni partita: per cambiarle modifica il foglio.
+        <div class="row" style="margin-top:8px"><button class="btn sm ink" data-act="syncDeck" data-id="${d.id}">Aggiorna ora</button><button class="lnk" data-act="unlink" data-id="${d.id}">Scollega per modificarlo qui</button></div></div>
+      ${S.ui.msg ? `<div class="msg ${S.ui.msgOk ? 'ok' : ''}" role="status">${esc(S.ui.msg)}</div>` : ''}
+      <div style="margin-top:10px">${d.cards.map((c, i) => `<div class="rorow"><span class="idx mono" style="font-size:14px;color:var(--tx2)">${pad(i + 1)}</span>${c.img ? `<span class="tiny" ${thumbStyle(c.img)}></span>` : '<span></span>'}<span>${esc(c.n)}</span></div>`).join('') || '<p class="muted">Il foglio non ha carte.</p>'}</div>`;
+  } else {
+    const rows = d.cards.map((c, i) => {
+      const open = S.ui.imgRow === i;
+      return `<div class="crow">
       <span class="idx">${pad(i + 1)}</span>
-      <span class="thumb" ${c.img ? `style="background-image:url('${esc(c.img.replace(/'/g, '%27'))}')"` : ''}>${c.img ? '' : 'testo'}</span>
       <input type="text" value="${esc(c.n)}" data-edit="n" data-i="${i}" aria-label="Nome della carta ${i + 1}">
-      <input class="curl" type="url" value="${c.img && !c.img.startsWith('data:') ? esc(c.img) : ''}" placeholder="${c.img && c.img.startsWith('data:') ? 'foto caricata' : 'link immagine (facoltativo)'}" data-edit="img" data-i="${i}" aria-label="Immagine della carta ${i + 1}">
-      <button class="iconbtn" data-act="pickFile" data-for="fRow${i}" aria-label="Carica una foto per la carta ${i + 1}">Foto</button><input type="file" id="fRow${i}" data-file="rowImg" data-i="${i}" accept="image/*" hidden>
+      <button class="imgbtn" data-act="imgRow" data-i="${i}" aria-expanded="${open}" aria-label="Immagine della carta ${i + 1}">${c.img ? `<span class="tiny" ${thumbStyle(c.img)}></span>` : ICO_IMG}Immagine</button>
       <button class="iconbtn" data-act="delCard" data-i="${i}" aria-label="Elimina la carta ${i + 1}">${ICO_X}</button>
-    </div>`).join('');
-  const n = d.cards.length;
-  return `<div class="page">
-  <header class="ph">${LOGO(44)}<span class="title" style="font-size:38px">SOMIGLIANZE</span><button class="btn sm ghost back" data-act="go" data-v="decks">I miei mazzi</button></header>
-  <section class="panel">
-    <label class="fl" for="dname">Nome del mazzo</label>
-    <input id="dname" type="text" value="${esc(d.name)}" data-edit="name">
-    <p style="margin-top:12px"><b>${n} carte</b> ${n < MIN_CARDS ? `<span class="warn">· ne servono almeno ${MIN_CARDS} (12 sul tavolo e 9 per il suggeritore)</span>` : '<span class="muted">· pronto per giocare</span>'}</p>
-    <div class="row"><span class="badge ${d.temp ? 'or' : ''}" style="margin:0">${storeLabel(d)}</span><button class="lnk" data-act="toggleTemp" data-id="${d.id}">${d.temp ? 'Salva su questo dispositivo' : 'Tieni solo per questa lezione'}</button></div>
-    ${d.src ? `<div class="note"><b>Collegato a un Foglio Google.</b> A ogni partita le carte vengono ricaricate dal foglio: le modifiche fatte qui verranno sostituite. Per cambiare il mazzo modifica il foglio.
-      <div class="row" style="margin-top:8px"><button class="btn sm ink" data-act="syncDeck" data-id="${d.id}">Aggiorna ora</button><button class="lnk" data-act="unlink" data-id="${d.id}">Scollega dal foglio</button></div></div>` : ''}
-    <div class="addbox">
+      ${open ? `<div class="cimgp">
+        <input type="url" value="${c.img && !c.img.startsWith('data:') ? esc(c.img) : ''}" placeholder="${c.img && c.img.startsWith('data:') ? 'foto caricata da questo dispositivo' : 'Incolla il link di un’immagine'}" data-edit="img" data-i="${i}" aria-label="Link dell’immagine della carta ${i + 1}">
+        <button class="iconbtn" data-act="pickFile" data-for="fRow${i}">Carica foto</button><input type="file" id="fRow${i}" data-file="rowImg" data-i="${i}" accept="image/*" hidden>
+        ${c.img ? `<button class="iconbtn" data-act="imgClear" data-i="${i}">Togli immagine</button>` : ''}
+        <button class="btn sm or" data-act="imgRow" data-i="${i}">Fatto</button>
+      </div>` : ''}
+    </div>`;
+    }).join('');
+    body = `<div class="addbox">
       <h3 style="margin-top:0">Aggiungi una carta</h3>
       <div class="row">
         <input id="addN" class="grow" type="text" placeholder="Nome, per esempio: Cristoforo Colombo" aria-label="Nome della nuova carta">
-        <input id="addImg" class="grow" type="url" placeholder="Link immagine (facoltativo)" aria-label="Link immagine della nuova carta">
-        <button class="iconbtn" data-act="pickFile" data-for="fAdd">${S.ui.addImgData ? 'Foto pronta' : 'Carica foto'}</button><input type="file" id="fAdd" data-file="addImg" accept="image/*" hidden>
+        <button class="imgbtn" data-act="addImgToggle" aria-expanded="${!!S.ui.addImgOpen}">${S.ui.addImgData ? `<span class="tiny" ${thumbStyle(S.ui.addImgData)}></span>` : ICO_IMG}Immagine</button>
         <button class="btn sm or" data-act="addCard">Aggiungi</button>
       </div>
+      ${S.ui.addImgOpen ? `<div class="row" style="margin-top:10px">
+        <input id="addImg" class="grow" type="url" placeholder="Incolla il link di un’immagine (facoltativo)" aria-label="Link immagine della nuova carta">
+        <button class="iconbtn" data-act="pickFile" data-for="fAdd">${S.ui.addImgData ? 'Foto pronta' : 'Carica foto'}</button><input type="file" id="fAdd" data-file="addImg" accept="image/*" hidden>
+      </div>` : ''}
     </div>
     <div class="row" style="margin-top:14px">
       <button class="btn sm ink" data-act="pickFile" data-for="fApp">Aggiungi da CSV o Excel</button>
       <input type="file" id="fApp" data-file="appendDeck" accept="${FILE_ACCEPT}" hidden>
       <button class="btn sm ink" data-act="gsToggle">Aggiungi da Foglio Google</button>
-      <button class="btn sm ink" data-act="export" data-id="${d.id}">Esporta CSV</button>
     </div>
-    ${S.ui.gsOpen ? gsBox('appendDeck') : ''}
+    ${S.ui.gsOpen ? `<div style="margin-top:14px">${gsBox('appendDeck')}</div>` : ''}
     ${S.ui.msg ? `<div class="msg ${S.ui.msgOk ? 'ok' : ''}" role="status">${esc(S.ui.msg)}</div>` : ''}
-    <div class="cardrows">${rows || '<p class="muted">Il mazzo è vuoto.</p>'}</div>
+    <div class="cardrows">${rows || '<p class="muted">Il mazzo è vuoto.</p>'}</div>`;
+  }
+  return `<div class="page">
+  <header class="ph">${LOGO(44)}<span class="title" style="font-size:38px">SOMIGLIANZE</span><button class="btn sm ghost back" data-act="go" data-v="decks">I miei mazzi</button></header>
+  <section class="panel">
+    <label class="fl" for="dname">Nome del mazzo</label>
+    <input id="dname" type="text" value="${esc(d.name)}" data-edit="name">
+    <p style="margin:12px 0 6px"><b>${n} carte</b> ${n < MIN_CARDS ? `<span class="warn">· ne servono almeno ${MIN_CARDS} (12 sul tavolo e 9 per il suggeritore)</span>` : '<span class="muted">· pronto per giocare</span>'}</p>
+    <div class="links" style="margin-bottom:14px">
+      ${d.temp ? '<span class="badge or" style="margin:0">solo per questa lezione</span>' : '<span class="muted" style="font-size:15px">Salvato su questo dispositivo</span>'}
+      <button class="lnk" data-act="toggleTemp" data-id="${d.id}">${d.temp ? 'Salva su questo dispositivo' : 'Tieni solo per questa lezione'}</button>
+      <button class="lnk" data-act="export" data-id="${d.id}">Esporta CSV</button>
+    </div>
+    ${body}
   </section>
 </div>`;
 }
@@ -994,7 +1037,7 @@ function vLim() {
   const secName = r.cards[sec] ? r.cards[sec].n : '';
   const sqs = [1, 2, 3, 4, 5].map(k => `<span class="sq ${k < r.round || (ph === 'won') ? 'done' : ''} ${k === r.round && ph !== 'won' ? 'cur' : ''}"></span>`).join('');
   let box;
-  if (ph === 'clue') box = `<div class="cluebox"><span class="mono lbl">indizio del turno ${r.round}</span><div class="slotc mono">il suggeritore sta scegliendo…</div></div>`;
+  if (ph === 'clue') box = `<div class="cluebox"><span class="mono lbl">in attesa dell’indizio</span><div class="slotc" aria-hidden="true">?</div></div>`;
   else if (last) box = `<div class="cluebox"><span class="mono lbl">${ph === 'flip' ? 'l’indizio di questo turno' : 'ultimo indizio'}</span>${clueCard(last)}<span class="mono kchip">${last.k === 'd' ? 'SDRAIATA = DIVERSA' : 'IN PIEDI = SIMILE'}</span></div>`;
   else box = '';
   const prevList = ph === 'clue' ? r.clues : r.clues.slice(0, -1);
@@ -1006,7 +1049,7 @@ function vLim() {
       <div class="mono hint">${S.ui.flash ? esc(S.ui.flash) : nSel ? 'un altro tocco gira le carte arancio' : 'tocca una carta per selezionarla'}</div>
       <div class="slots" style="grid-template-columns:repeat(${need},minmax(0,1fr))" aria-hidden="true">${slots}</div>`;
   } else if (ph === 'clue') {
-    foot = `<div class="big sm">In attesa dell’indizio</div><div class="mono hint">poi girerete ${need} ${need === 1 ? 'carta' : 'carte'}</div>`;
+    foot = `<div class="big sm">Girerete ${need} ${need === 1 ? 'carta' : 'carte'}</div>`;
   } else if (ph === 'won') {
     foot = `<div class="big or">Avete vinto!</div><div class="mono hint">la carta segreta era ${esc(secName)}</div>${endButtons()}`;
   } else if (ph === 'lost') {
@@ -1018,7 +1061,7 @@ function vLim() {
       const u = joinUrl(s.code);
       wait = `<div class="wait"><div class="waitbox"><div><h3>Collega il suggeritore</h3><ol><li>Sul telefono apri questo sito, oppure inquadra il QR</li><li>Tocca «Entra in una partita»</li><li>Scrivi il codice</li></ol><div class="bigcode">${esc(s.code)}</div><div class="row" style="margin-top:12px"><button class="btn sm ink" data-act="hideWait">Nascondi</button></div></div><div class="qr" data-qr="${esc(u)}" role="img" aria-label="QR per entrare nella stanza"></div></div></div>`;
     } else if (s.mode === 'local' && !window.opener && !S.ui.opened) {
-      wait = `<div class="wait"><div class="waitbox"><div><h3>Apri la finestra del suggeritore</h3><p style="font-size:18px;margin:0 0 14px">Si apre sul tuo schermo; questa finestra resta sulla LIM. Usa il menu per lo schermo intero.</p><div class="row"><button class="btn or" data-act="openOther">Apri la finestra del suggeritore</button><button class="btn sm ink" data-act="hideWait">Nascondi</button></div></div></div></div>`;
+      wait = `<div class="wait"><div class="waitbox"><div><h3>Apri la finestra del suggeritore</h3><p style="font-size:18px;margin:0 0 14px">Il suggeritore gioca da un’altra finestra, sul monitor del PC. Aprila da qui, poi metti questa a schermo intero dal menu.</p><div class="row"><button class="btn or" data-act="openOther">Apri la finestra del suggeritore</button><button class="btn sm ink" data-act="hideWait">Nascondi</button></div></div></div></div>`;
     }
   }
   return `<div class="limwrap"><div id="stage">
@@ -1049,14 +1092,14 @@ function vSugg() {
   if (s.mode === 'fb' && !r.peers.lim && !S.ui.hideWait) {
     banner = `<div class="banner"><div style="flex:1"><p><b>Collega la LIM</b>: apri il sito sulla LIM, tocca «Entra in una partita» e scrivi</p><div class="bigcode" style="font-size:34px">${esc(s.code)}</div><button class="lnk" data-act="hideWait">Nascondi</button></div><div class="qr sm" data-qr="${esc(joinUrl(s.code))}" role="img" aria-label="QR per entrare nella stanza"></div></div>`;
   } else if (s.mode === 'local' && !window.opener && !S.ui.opened && !S.ui.hideWait) {
-    banner = `<div class="banner"><div style="flex:1"><p><b>Apri la finestra della LIM</b>, poi trascinala sulla LIM e mettila a schermo intero dal suo menu.</p><div class="row"><button class="btn sm or" data-act="openOther">Apri la finestra della LIM</button><button class="lnk" data-act="hideWait">Nascondi</button></div></div></div>`;
+    banner = `<div class="banner"><div style="flex:1"><p><b>Apri la finestra della LIM.</b> La classe gioca da un’altra finestra: aprila da qui, trascinala sulla LIM e mettila a schermo intero dal suo menu.</p><div class="row"><button class="btn sm or" data-act="openOther">Apri la finestra della LIM</button><button class="lnk" data-act="hideWait">Nascondi</button></div></div></div>`;
   }
   let main = '';
   if (ph === 'clue') {
     const hs = r.hand.map((c, i) => `<button class="hcard ${c.img ? 'wimg' : ''}" data-fit data-act="hand" data-i="${i}" aria-pressed="${S.ui.hand === i}">${c.img ? `<img class="cimg" src="${esc(c.img)}" alt="">` : ''}${nameSpan(c.n, c.img ? 0.55 : 0.7)}</button>`).join('');
     const dis = S.ui.hand == null ? 'disabled' : '';
-    main = `<div class="sect mono">turno ${r.round} · scegli una carta dalla tua mano</div>
-      <div class="hand">${hs}${r.hand.length % 2 ? `<div class="hinfo mono">poi la classe girerà ${need} ${need === 1 ? 'carta' : 'carte'}</div>` : ''}</div>
+    main = `<div class="sect mono">turno ${r.round} · scegli una carta dalla tua mano · poi la classe ne girerà ${need}</div>
+      <div class="hand">${hs}</div>
       <div class="kinds">
         <button class="btn or kind" data-act="clue" data-k="s" ${dis}>${ICO_V('#0D2A23', 22, 32)}Gioca simile</button>
         <button class="btn ink kind" data-act="clue" data-k="d" ${dis}>${ICO_V('#0D2A23', 32, 22)}Gioca diversa</button>
@@ -1070,7 +1113,7 @@ function vSugg() {
     const num = pad(i + 1);
     if (r.fl[i] && !(ph === 'lost' && i === r.hit)) return `<div class="mc out dots"><span class="mn">${num}</span><span class="sr">${esc(c.n)}, girata</span></div>`;
     const cls = i === sec ? 'sec' : r.sel[i] ? 'sel' : '';
-    return `<div class="mc ${cls} ${r.sel[i] && i === sec ? 'sel' : ''}" data-fit><span class="mn">${i === sec ? 'segreta' : num}</span>${nameSpan(c.n, 0.42)}${r.sel[i] ? '<span class="sr">, selezionata</span>' : ''}</div>`;
+    return `<div class="mc ${cls} ${r.sel[i] && i === sec ? 'sel' : ''}"><span class="mn">${i === sec ? 'segreta' : num}</span><span class="mnm" lang="it">${esc(c.n)}</span>${r.sel[i] ? '<span class="sr">, selezionata</span>' : ''}</div>`;
   }).join('');
   return `<div class="sg">
   <header class="sghead"><div style="display:flex;align-items:center;gap:10px">${LOGO(34)}<span class="title">SOMIGLIANZE</span></div><button class="menubtn mono" data-act="menu">menu</button></header>
@@ -1086,18 +1129,19 @@ function vSugg() {
 }
 
 function vMenu() {
-  const r = S.room;
+  const r = S.room, live = r && r.phase !== 'won' && r.phase !== 'lost';
   return `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="m-t"><div class="modalbox">
     <h2 id="m-t">Come si gioca</h2>
     <ul>${RULES_HTML}</ul>
     <div class="row">
       ${S.session && S.session.role === 'lim' ? '<button class="btn sm ink" data-act="fullscreen">Schermo intero</button>' : ''}
-      ${r && r.phase !== 'won' && r.phase !== 'lost' ? '<button class="btn sm ink" data-act="newGame">Ricomincia con nuove carte</button>' : ''}
       ${S.session && S.session.mode === 'local' ? '<button class="btn sm ink" data-act="openOther">Apri l’altra finestra</button>' : ''}
     </div>
+    ${S.ui.confirmNew ? `<div class="note">La partita in corso si perde e si ricomincia con 12 carte nuove.<div class="row"><button class="btn sm or" data-act="newGame">Sì, ricomincia</button><button class="lnk" data-act="noNew">Annulla</button></div></div>` : ''}
+    ${S.ui.confirmExit ? `<div class="note">La partita si chiude anche sull’altro schermo.<div class="row"><button class="btn sm or" data-act="exit">Sì, chiudi la partita</button><button class="lnk" data-act="noExit">Annulla</button></div></div>` : ''}
     <div class="row" style="margin-top:16px">
-      ${S.ui.confirmExit ? `<button class="btn sm or" data-act="exit">Sì, chiudi la partita</button><button class="lnk" data-act="noExit">Annulla</button><span class="muted" style="flex-basis:100%;font-size:15px">La partita si chiude anche sull’altro schermo.</span>`
-        : '<button class="btn sm ink" data-act="askExit">Chiudi la partita</button>'}
+      ${live && !S.ui.confirmNew ? '<button class="btn sm ink" data-act="askNew">Ricomincia con nuove carte</button>' : ''}
+      ${S.ui.confirmExit ? '' : '<button class="btn sm ink" data-act="askExit">Chiudi la partita</button>'}
       <button class="btn sm or" data-act="closeMenu" style="margin-left:auto">Torna al gioco</button>
     </div>
   </div></div>`;
@@ -1141,7 +1185,7 @@ async function syncDeck(d) {
   } catch (e) { setMsg(e.message); }
 }
 const ACT = {
-  go: b => { S.view = b.dataset.v; S.ui.msg = ''; S.ui.gsOpen = false; S.ui.delAsk = null; S.ui.wipeAsk = false; render(); scrollTo(0, 0); },
+  go: b => { S.view = b.dataset.v; S.ui.msg = ''; S.ui.gsOpen = false; S.ui.delAsk = null; S.ui.wipeAsk = false; S.ui.imgRow = null; render(); scrollTo(0, 0); },
   guide: b => { S.view = 'guide'; S.ui.msg = ''; S.ui.anchor = b && b.dataset.anchor || null; render(); if (!S.ui.anchor && !(b && b.dataset.anchor)) scrollTo(0, 0); },
   jump: b => { const a = document.getElementById(b.dataset.anchor); if (a) a.scrollIntoView({ behavior: 'smooth' }); },
   home: () => goHome(),
@@ -1154,7 +1198,7 @@ const ACT = {
   pickFile: b => { const el = document.getElementById(b.dataset.for); if (el) el.click(); },
   newDeck: () => { const d = { id: uid(), name: 'Nuovo mazzo', cards: [], temp: S.pref.keep === 'lesson' }; S.decks.push(d); saveDecks(); S.editId = d.id; S.view = 'edit'; S.ui.msg = ''; S.ui.gsOpen = false; render(); scrollTo(0, 0); },
   goSheet: () => { S.view = 'decks'; S.ui.gsOpen = true; S.ui.msg = ''; render(); const el = document.getElementById('gsUrl'); el && el.focus(); },
-  edit: b => { S.editId = b.dataset.id; S.view = 'edit'; S.ui.msg = ''; S.ui.gsOpen = false; render(); scrollTo(0, 0); },
+  edit: b => { S.editId = b.dataset.id; S.view = 'edit'; S.ui.msg = ''; S.ui.gsOpen = false; S.ui.imgRow = null; S.ui.addImgOpen = false; render(); scrollTo(0, 0); },
   export: b => { const d = deckById(b.dataset.id); if (d) exportCSV(d); },
   delAsk: b => { S.ui.delAsk = b.dataset.id; render(); },
   delDeck: b => { S.decks = S.decks.filter(d => d.id !== b.dataset.id); S.ui.delAsk = null; saveDecks(); render(); },
@@ -1177,7 +1221,7 @@ const ACT = {
   addCard: () => {
     const d = deckById(S.editId); const n = document.getElementById('addN'), im = document.getElementById('addImg');
     const name = n.value.trim(); if (!name) { n.focus(); return; }
-    const img = S.ui.addImgData || safeImg(im.value);
+    const img = S.ui.addImgData || safeImg(im ? im.value : '');
     d.cards.push(img ? { n: name, img } : { n: name }); S.ui.addImgData = null;
     if (saveDecks()) S.ui.msg = '';
     render(); const nn = document.getElementById('addN'); nn && nn.focus();
@@ -1189,9 +1233,14 @@ const ACT = {
   hand: b => { const i = +b.dataset.i; S.ui.hand = S.ui.hand === i ? null : i; render(); },
   clue: b => playClue(b.dataset.k),
   newGame: () => newGame(),
-  menu: () => { S.ui.menu = true; S.ui.confirmExit = false; render(); },
+  menu: () => { S.ui.menu = true; S.ui.confirmExit = false; S.ui.confirmNew = false; render(); },
+  askNew: () => { S.ui.confirmNew = true; S.ui.confirmExit = false; render(); },
+  noNew: () => { S.ui.confirmNew = false; render(); },
+  imgRow: b => { const i = +b.dataset.i; S.ui.imgRow = S.ui.imgRow === i ? null : i; render(); if (S.ui.imgRow === i) { const el = document.querySelector(`.cimgp input[data-i="${i}"]`); el && el.focus(); } },
+  imgClear: b => { const d = deckById(S.editId); const c = d && d.cards[+b.dataset.i]; if (c) { delete c.img; saveDecks(); render(); } },
+  addImgToggle: () => { const n = document.getElementById('addN'); const keep = n ? n.value : ''; S.ui.addImgOpen = !S.ui.addImgOpen; render(); const nn = document.getElementById('addN'); if (nn) nn.value = keep; const im = document.getElementById('addImg'); if (im) im.focus(); },
   closeMenu: () => { S.ui.menu = false; render(); },
-  askExit: () => { S.ui.confirmExit = true; render(); },
+  askExit: () => { S.ui.confirmExit = true; S.ui.confirmNew = false; render(); },
   noExit: () => { S.ui.confirmExit = false; render(); },
   exit: () => exitGame(),
   hideWait: () => { S.ui.hideWait = true; render(); },
